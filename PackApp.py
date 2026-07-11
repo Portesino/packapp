@@ -4,8 +4,49 @@ import os
 
 st.set_page_config(page_title="Zeltcamping Checkliste", layout="wide")
 
-# ---------- Dateien ----------
 SAVE_FILE = "checklist.json"
+
+# ---------- iPhone UI Optimierung ----------
+st.markdown("""
+<style>
+
+/* iPhone: größere Checkboxen */
+input[type=checkbox] {
+    transform: scale(1.6);
+    margin-right: 14px;
+}
+
+/* iPhone: größere Schrift */
+html, body, [class*="css"] {
+    font-size: 18px;
+    line-height: 1.55;
+}
+
+/* iPhone: mehr Abstand zwischen Items */
+.row-widget.stCheckbox {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+/* Sticky Header für Zusammenfassung */
+.summary-box {
+    position: sticky;
+    top: 0;
+    background-color: #ffffffee;
+    padding: 12px;
+    border-bottom: 1px solid #ddd;
+    z-index: 999;
+}
+
+/* Mobile Layout: Spalten untereinander */
+@media (max-width: 600px) {
+    .css-1kyxreq, .css-1r6slb0, .css-12w0qpk {
+        flex-direction: column !important;
+    }
+}
+
+</style>
+""", unsafe_allow_html=True)
 
 # ---------- Items ----------
 ITEMS = [
@@ -96,24 +137,32 @@ ITEMS = [
     {"cat": "Transport", "name": "Zeltanhänger (ZA)", "loc": "ZA", "weight": 0},
 ]
 
-# ---------- Persistenz laden ----------
+# ---------- Persistenz ----------
 def load_state():
     if os.path.exists(SAVE_FILE):
         with open(SAVE_FILE, "r") as f:
             return json.load(f)
     return {item["name"]: False for item in ITEMS}
 
-# ---------- Persistenz speichern ----------
 def save_state(state):
     with open(SAVE_FILE, "w") as f:
         json.dump(state, f)
 
-# ---------- Session State initialisieren ----------
 if "checked" not in st.session_state:
     st.session_state.checked = load_state()
 
 # ---------- UI ----------
-st.title("🏕️ Zeltcamping – Packliste (persistent)")
+st.title("🏕️ Zeltcamping – iPhone Edition")
+
+# Sticky Summary
+packed_items = sum(1 for v in st.session_state.checked.values() if v)
+total_items = len(ITEMS)
+
+st.markdown(f"""
+<div class="summary-box">
+<b>📊 Zusammenfassung:</b> {packed_items}/{total_items} gepackt
+</div>
+""", unsafe_allow_html=True)
 
 # Filter
 st.sidebar.header("Filter")
@@ -129,48 +178,18 @@ if st.sidebar.button("Alles zurücksetzen"):
 # ---------- Anzeige ----------
 cats = sorted(set(item["cat"] for item in ITEMS))
 
-total_weight = 0
-packed_weight = 0
-
 for cat in cats:
-    st.subheader(cat)
-    for item in [i for i in ITEMS if i["cat"] == cat]:
+    with st.expander(cat, expanded=False):
+        for item in [i for i in ITEMS if i["cat"] == cat]:
 
-        if loc_filter != "(alle)" and item["loc"] != loc_filter:
-            continue
+            if loc_filter != "(alle)" and item["loc"] != loc_filter:
+                continue
 
-        col1, col2, col3, col4 = st.columns([0.5, 3, 1.5, 1])
-
-        with col1:
             checked = st.checkbox(
-                "",
+                f"{item['name']}  |  📦 {item['loc'] if item['loc'] else '-'}",
                 value=st.session_state.checked[item["name"]],
                 key=f"chk_{item['name']}"
             )
+
             st.session_state.checked[item["name"]] = checked
             save_state(st.session_state.checked)
-
-        with col2:
-            st.markdown(f"**{item['name']}**")
-
-        with col3:
-            st.markdown(f"📦 {item['loc'] if item['loc'] else '-'}")
-
-        with col4:
-            w = item["weight"]
-            total_weight += w
-            if checked:
-                packed_weight += w
-            st.markdown(f"{w:.1f} kg" if w > 0 else "-")
-
-    st.markdown("---")
-
-# ---------- Zusammenfassung ----------
-packed_items = sum(1 for v in st.session_state.checked.values() if v)
-total_items = len(ITEMS)
-
-st.markdown("## 📊 Zusammenfassung")
-colA, colB, colC = st.columns(3)
-colA.metric("Gepackt", f"{packed_items}/{total_items}")
-colB.metric("Gesamtgewicht", f"{total_weight:.1f} kg")
-colC.metric("Gepacktes Gewicht", f"{packed_weight:.1f} kg")
